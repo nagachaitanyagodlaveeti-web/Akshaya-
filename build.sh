@@ -25,15 +25,46 @@ if [ -f $G/build.gradle.kts ]; then
   sed -i -E 's/minSdk *= *flutter\.minSdkVersion/minSdk = 26/' $G/build.gradle.kts
   printf '\ndependencies {\n    implementation("com.google.mediapipe:tasks-genai:0.10.27")\n}\n' >> $G/build.gradle.kts
   grep -n "minSdk" $G/build.gradle.kts || true
+  cat >> $G/build.gradle.kts << 'KTS'
+
+android {
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+    }
+}
+KTS
 else
   sed -i -E 's/minSdkVersion +flutter\.minSdkVersion/minSdkVersion 26/' $G/build.gradle
   printf "\ndependencies {\n    implementation 'com.google.mediapipe:tasks-genai:0.10.27'\n}\n" >> $G/build.gradle
   grep -n "minSdk" $G/build.gradle || true
+  cat >> $G/build.gradle << 'GRD'
+
+android {
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+}
+GRD
 fi
 
 flutter pub get
-flutter build apk --release --no-shrink
+flutter build apk --release --no-shrink --target-platform android-arm64
 
 mkdir -p ../out
 cp build/app/outputs/flutter-apk/app-release.apk ../out/akshaya.apk
+
+# ---- Check the APK so install problems show up in the build log ----
+BT=$(ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"/build-tools/* 2>/dev/null | sort -V | tail -1 || true)
+if [ -n "$BT" ]; then
+  echo "== signature check =="; "$BT/apksigner" verify --verbose --print-certs ../out/akshaya.apk || echo "SIGNATURE PROBLEM"
+  echo "== alignment check =="; "$BT/zipalign" -c -P 16 4 ../out/akshaya.apk && echo "aligned OK" || echo "ALIGNMENT PROBLEM"
+  echo "== package info =="; "$BT/aapt" dump badging ../out/akshaya.apk | grep -E "^package|sdkVersion|targetSdk|native-code" || true
+fi
+unzip -l ../out/akshaya.apk | grep -E "\.so$" | awk '{print $4}' | head -20
 echo "DONE: out/akshaya.apk"
