@@ -13,7 +13,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: unzip -q akshaya_project.zip && bash build.sh
+      - run: unzip -qo akshaya_project.zip && bash build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: akshaya-apk
